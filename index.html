@@ -1,0 +1,1474 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Presensi Cloud & Rekap Semester Digital</title>
+    <!-- Tailwind CSS untuk Desain Modern -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 min-h-screen flex flex-col">
+
+    <!-- Loading Screen Cloud -->
+    <div id="cloud-loader" class="fixed inset-0 bg-white/95 backdrop-blur-sm z-[100] flex flex-col items-center justify-center p-4">
+        <div class="animate-spin rounded-full h-12 w-12 border-4 border-emerald-600 border-t-transparent mb-4"></div>
+        <h3 class="text-lg font-bold text-gray-900">LabPulse Cloud</h3>
+        <p class="text-xs text-gray-500 mt-1" id="loader-status">Menghubungkan ke sistem sinkronisasi cloud...</p>
+        <button onclick="forceOfflineMode()" class="mt-6 text-xs text-emerald-600 hover:text-emerald-700 font-semibold underline decoration-dotted">
+            Masuk dengan Mode Offline (Penyimpanan Lokal)
+        </button>
+    </div>
+
+    <!-- Header / Navigasi Utama -->
+    <header class="bg-emerald-700 text-white shadow-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-emerald-600 p-2.5 rounded-lg shadow-inner">
+                    <!-- Icon Lab/Presensi -->
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path>
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-xl font-bold tracking-tight">LabPulse Attendance</h1>
+                        <span id="connection-status-badge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-800 text-emerald-200">
+                            Menghubungkan...
+                        </span>
+                    </div>
+                    <p class="text-xs text-emerald-100">Presensi Multi-Device Sinkronisasi Cloud & Lokal</p>
+                </div>
+            </div>
+            
+            <!-- Switcher Mode Utama (Disembunyikan jika diakses sebagai siswa lewat link khusus) -->
+            <div id="role-switcher-container" class="flex bg-emerald-800/60 p-1 rounded-xl">
+                <button onclick="setRole('mahasiswa')" id="btn-role-mhs" class="px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-200 bg-white text-emerald-950 shadow-sm">
+                    Portal Mahasiswa
+                </button>
+                <button onclick="tryAccessLaboran()" id="btn-role-lab" class="px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-200 text-emerald-100 hover:text-white">
+                    Panel Laboran
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Sub-Navigasi Khusus Panel Laboran (Hanya muncul jika mode laboran aktif) -->
+    <div id="subnav-laboran" class="bg-white border-b border-gray-200 hidden">
+        <div class="max-w-7xl mx-auto px-4 py-2 flex overflow-x-auto gap-2">
+            <button onclick="switchTab('dashboard')" id="btn-dashboard" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium bg-emerald-50 text-emerald-700">
+                Dashboard
+            </button>
+            <button onclick="switchTab('kontrol-sesi')" id="btn-kontrol-sesi" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50">
+                Kontrol Sesi Sesi
+            </button>
+            <button onclick="switchTab('rekap')" id="btn-rekap" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50">
+                Rekap Semester
+            </button>
+            <button onclick="switchTab('mahasiswa')" id="btn-mahasiswa" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50">
+                Kelola Mahasiswa
+            </button>
+            <button onclick="switchTab('riwayat-log')" id="btn-riwayat-log" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50">
+                Riwayat Log
+            </button>
+        </div>
+    </div>
+
+    <!-- Konten Utama -->
+    <main class="flex-grow max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+
+        <!-- Notifikasi Toast -->
+        <div id="toast" class="fixed bottom-5 right-5 bg-gray-900 text-white px-5 py-3.5 rounded-xl shadow-xl flex items-center gap-2 transform translate-y-20 opacity-0 transition duration-300 pointer-events-none z-50">
+            <span id="toast-message" class="text-sm font-medium">Notifikasi berhasil!</span>
+        </div>
+
+        <!-- MODAL LOGIN LABORAN -->
+        <div id="login-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 transform scale-95 transition-all">
+                <div class="flex items-center gap-3 mb-4">
+                    <div class="bg-emerald-100 text-emerald-700 p-2 rounded-lg">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-gray-900">Autentikasi Laboran</h3>
+                        <p class="text-xs text-gray-500">Masukkan kata sandi untuk mengakses panel kontrol.</p>
+                    </div>
+                </div>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Kata Sandi</label>
+                        <input type="password" id="admin-pass-input" placeholder="Masukkan kata sandi" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <div class="flex gap-2 justify-end">
+                        <button onclick="closeLoginModal()" class="px-4 py-2 rounded-lg text-sm font-semibold text-gray-500 hover:bg-gray-100">Batal</button>
+                        <button onclick="verifyAdminPassword()" class="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md">Masuk</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
+        <!-- ================= PORTAL MAHASISWA (MANDIRI) ================= -->
+        <section id="view-mahasiswa" class="block space-y-6 max-w-2xl mx-auto">
+            
+            <!-- Alert Status Sesi Presensi Aktif/Nonaktif -->
+            <div id="mhs-session-alert" class="p-6 rounded-2xl shadow-sm text-center border">
+                <!-- Diisi Dinamis oleh JS -->
+            </div>
+
+            <!-- Form Presensi Mandiri Mahasiswa -->
+            <div id="mhs-form-card" class="bg-white p-6 sm:p-8 rounded-2xl border border-gray-100 shadow-xl space-y-6 hidden">
+                <div class="border-b pb-4 text-center">
+                    <h2 class="text-xl font-bold text-gray-900">Formulir Presensi Mandiri</h2>
+                    <p class="text-xs text-gray-500 mt-1">Silakan pilih nama Anda dan masukkan PIN sesi yang diberikan oleh laboran di depan kelas.</p>
+                </div>
+
+                <form id="form-mhs-mandiri" onsubmit="submitPresensiMandiri(event)" class="space-y-5">
+                    <!-- Pilih Mahasiswa -->
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">Nama Mahasiswa / NIM</label>
+                        <select id="mhs-select-self" required class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 font-semibold text-gray-900">
+                            <option value="">-- Cari & Pilih Nama Anda --</option>
+                        </select>
+                    </div>
+
+                    <!-- Status Kehadiran Mandiri -->
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Status Kehadiran</label>
+                        <div class="grid grid-cols-3 gap-3">
+                            <label class="border rounded-xl p-3 flex flex-col items-center justify-center cursor-pointer hover:bg-emerald-50 transition-all border-gray-200" id="mhs-label-status-H">
+                                <input type="radio" name="mhs_status" value="H" checked class="sr-only" onclick="updateMhsStatusSelection('H')">
+                                <span class="text-sm font-bold text-emerald-600">Hadir</span>
+                                <span class="text-[10px] text-gray-400 mt-0.5">Tepat Waktu</span>
+                            </label>
+                            <label class="border rounded-xl p-3 flex flex-col items-center justify-center cursor-pointer hover:bg-blue-50 transition-all border-gray-200" id="mhs-label-status-I">
+                                <input type="radio" name="mhs_status" value="I" class="sr-only" onclick="updateMhsStatusSelection('I')">
+                                <span class="text-sm font-bold text-blue-600">Izin</span>
+                                <span class="text-[10px] text-gray-400 mt-0.5">Ada Keperluan</span>
+                            </label>
+                            <label class="border rounded-xl p-3 flex flex-col items-center justify-center cursor-pointer hover:bg-amber-50 transition-all border-gray-200" id="mhs-label-status-S">
+                                <input type="radio" name="mhs_status" value="S" class="sr-only" onclick="updateMhsStatusSelection('S')">
+                                <span class="text-sm font-bold text-amber-600">Sakit</span>
+                                <span class="text-[10px] text-gray-400 mt-0.5">Kondisi Medis</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- PIN Sesi Keamanan -->
+                    <div id="mhs-pin-container">
+                        <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5 flex justify-between">
+                            <span>PIN Sesi Presensi</span>
+                            <span class="text-emerald-600 font-semibold normal-case">Dapatkan PIN dari Laboran</span>
+                        </label>
+                        <input type="text" id="mhs-pin-input" maxlength="6" required placeholder="Contoh: 8899" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-center text-lg font-bold tracking-widest focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+
+                    <!-- Tombol Kirim -->
+                    <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 px-4 rounded-xl shadow-lg transition-all duration-200 flex items-center justify-center gap-2 text-base">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Kirim Presensi Sekarang
+                    </button>
+                </form>
+            </div>
+        </section>
+
+
+        <!-- ================= PORTAL CONTROL PANEL (LABORAN) ================= -->
+        <div id="view-laboran" class="hidden space-y-6">
+
+            <!-- TAB: DASHBOARD -->
+            <section id="tab-dashboard" class="tab-content block space-y-6">
+                <!-- Penjelasan Ringkas -->
+                <div class="bg-gradient-to-r from-emerald-600 to-teal-700 rounded-2xl p-6 text-white shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                    <div>
+                        <h2 class="text-2xl font-bold mb-2">Pusat Informasi &amp; Statistik Lab</h2>
+                        <p class="text-emerald-50 text-sm max-w-2xl">
+                            Pantau tingkat keaktifan mahasiswa, kelola database praktikan, serta kontrol jalannya sesi perkuliahan atau praktikum harian di laboratorium Anda.
+                        </p>
+                    </div>
+                    <!-- Quick Lock Session -->
+                    <div id="quick-status-widget" class="bg-white/10 backdrop-blur-md px-4 py-3 rounded-xl border border-white/20 text-xs">
+                        <!-- Diisi Dinamis -->
+                    </div>
+                </div>
+
+                <!-- Pengaturan Server Lab (IP Jaringan Lokal / Wi-Fi) -->
+                <div class="bg-amber-50 p-6 rounded-2xl border border-amber-200 space-y-3">
+                    <h3 class="text-sm font-bold text-amber-900 flex items-center gap-2">
+                        <svg class="w-5 h-5 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        PENTING: Konfigurasi Akses Wi-Fi Mahasiswa
+                    </h3>
+                    <p class="text-xs text-amber-800 leading-relaxed">
+                        Agar mahasiswa di lab dapat membuka presensi dari ponsel/laptop masing-masing, Anda harus memasukkan <strong>URL IP komputer server/host Anda</strong> di bawah ini (Contoh: <code class="bg-amber-100 px-1 py-0.5 rounded font-mono font-bold">http://192.168.1.100:8000/presensi_semester.html</code>).
+                    </p>
+                    <div class="flex flex-col sm:flex-row gap-3 pt-1">
+                        <input type="text" id="custom-server-url" placeholder="http://[IP-LAPTOP-ANDA]:8000/presensi_semester.html" class="flex-grow bg-white border border-amber-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono">
+                        <button onclick="saveServerUrl()" class="bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold px-5 py-2 rounded-lg shadow transition">
+                            Terapkan Alamat IP
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Fitur Share Link & QR Code Cepat -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="bg-white p-6 rounded-xl border border-gray-100 shadow-sm md:col-span-2 flex flex-col justify-between">
+                        <div>
+                            <h3 class="text-base font-bold text-gray-900 mb-1">Bagikan Akses Presensi Mandiri</h3>
+                            <p class="text-xs text-gray-500 mb-4">Bagikan link ini ke grup WhatsApp mahasiswa agar mereka dapat mengisi absen langsung dari ponsel masing-masing.</p>
+                            
+                            <div class="flex gap-2">
+                                <input type="text" id="share-link-input" readonly class="flex-grow bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-600 font-mono focus:outline-none">
+                                <button onclick="copyShareLink()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-lg shadow transition flex items-center gap-1">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+                                    Salin Link
+                                </button>
+                            </div>
+                        </div>
+                        <div class="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
+                            <span>Sesi saat ini: <strong class="text-emerald-700" id="share-session-info">-</strong></span>
+                            <span>Status: <strong class="text-emerald-700" id="share-status-info">-</strong></span>
+                        </div>
+                    </div>
+
+                    <!-- Generate QR Code Otomatis -->
+                    <div class="bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex flex-col items-center justify-center text-center">
+                        <h4 class="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">QR Code Akses Cepat</h4>
+                        <div class="bg-gray-50 p-2 rounded-lg border border-gray-100 w-full flex justify-center items-center min-h-[140px]" id="qr-container">
+                            <!-- QR Code di-load dinamis -->
+                        </div>
+                        <p class="text-[10px] text-gray-400 mt-2">Proyeksikan di depan kelas agar siswa cukup scan &amp; absen.</p>
+                    </div>
+                </div>
+
+                <!-- Stats Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium text-gray-500">Total Mahasiswa Terdaftar</p>
+                            <h3 class="text-3xl font-bold text-gray-900 mt-1" id="stat-total-mhs">0</h3>
+                        </div>
+                        <div class="bg-blue-50 p-3 rounded-lg text-blue-600">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium text-gray-500">Total Log Presensi Terinput</p>
+                            <h3 class="text-3xl font-bold text-gray-900 mt-1" id="stat-total-presensi">0</h3>
+                        </div>
+                        <div class="bg-emerald-50 p-3 rounded-lg text-emerald-600">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium text-gray-500">Rata-rata Kehadiran Kelas</p>
+                            <h3 class="text-3xl font-bold text-gray-900 mt-1" id="stat-avg-attendance">0%</h3>
+                        </div>
+                        <div class="bg-amber-50 p-3 rounded-lg text-amber-600">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"></path></svg>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sistem Alur Baru -->
+                <div class="bg-white p-6 rounded-xl border border-gray-100 shadow-sm">
+                    <h3 class="text-base font-bold text-gray-900 mb-4 flex items-center gap-2">
+                        <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Bagaimana Sistem Mandiri Ini Bekerja?
+                    </h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-left text-sm text-gray-600">
+                        <div class="p-4 bg-gray-50 rounded-lg">
+                            <div class="font-bold text-emerald-700 mb-1">1. Laboran Membuka Sesi</div>
+                            Masuk ke tab <span class="font-semibold text-gray-800">"Kontrol Sesi"</span>, pilih Pertemuan ke-berapa, buat PIN Keamanan acak (misal: 4545), dan klik "Buka Sesi Presensi".
+                        </div>
+                        <div class="p-4 bg-gray-50 rounded-lg">
+                            <div class="font-bold text-emerald-700 mb-1">2. Mahasiswa Mengisi Mandiri</div>
+                            Tampilkan layar ini di proyektor lab atau komputer meja depan. Mahasiswa maju bergantian memilih namanya, menginput PIN sesi, lalu mengirimkan data secara mandiri.
+                        </div>
+                        <div class="p-4 bg-gray-50 rounded-lg">
+                            <div class="font-bold text-emerald-700 mb-1">3. Laboran Menutup Sesi</div>
+                            Setelah waktu praktikum dimulai, kunci kembali sesi presensi agar tidak ada lagi pengisian susulan dari luar laboratorium.
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB: KONTROL SESI PRESENSI -->
+            <section id="tab-kontrol-sesi" class="tab-content hidden max-w-2xl mx-auto">
+                <div class="bg-white p-6 sm:p-8 rounded-xl border border-gray-100 shadow-sm space-y-6">
+                    <div class="border-b pb-3">
+                        <h2 class="text-lg font-bold text-gray-900 flex items-center gap-2">
+                            <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                            Sesi Presensi Aktif Saat Ini
+                        </h2>
+                        <p class="text-xs text-gray-500 mt-1">Konfigurasikan pertemuan berapa yang sedang berjalan dan tingkat keamanannya.</p>
+                    </div>
+
+                    <div class="space-y-4">
+                        <!-- Toggle Sesi Aktif -->
+                        <div class="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
+                            <div>
+                                <span class="block text-sm font-bold text-gray-800">Status Gerbang Presensi</span>
+                                <span class="text-xs text-gray-500">Membuka atau menutup akses pengisian bagi mahasiswa.</span>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="session-toggle" onchange="toggleSession()" class="sr-only peer">
+                                <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                            </label>
+                        </div>
+
+                        <!-- Pertemuan yang Dipilih -->
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Target Pertemuan</label>
+                            <select id="active-pertemuan-select" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500">
+                                <!-- Dipopulasikan via JS (1-16) -->
+                            </select>
+                        </div>
+
+                        <!-- PIN Keamanan Sesi -->
+                        <div>
+                            <div class="flex justify-between mb-1">
+                                <label class="block text-xs font-semibold text-gray-600 uppercase">PIN Keamanan Sesi</label>
+                                <button onclick="generateRandomPin()" class="text-xs text-emerald-600 font-semibold hover:underline">Acak PIN Baru</button>
+                            </div>
+                            <input type="text" id="active-pin-input" maxlength="6" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm text-center font-mono font-bold tracking-widest focus:outline-none focus:border-emerald-500" placeholder="Biarkan kosong jika tidak ingin memakai PIN">
+                            <span class="text-[10px] text-gray-400 mt-1 block">Jika diset, mahasiswa wajib memasukkan PIN ini sebelum bisa submit presensi mandiri.</span>
+                        </div>
+
+                        <!-- AKKORDION: Kustomisasi Nama Pertemuan -->
+                        <div class="border-t pt-4 mt-6">
+                            <details class="group text-sm">
+                                <summary class="font-semibold text-gray-700 cursor-pointer hover:text-emerald-600 flex items-center justify-between">
+                                    <span>Kustomisasi Nama Pertemuan (P1 - P16)</span>
+                                    <svg class="w-4 h-4 text-gray-500 group-open:rotate-180 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                                </summary>
+                                <div class="mt-3 p-4 bg-gray-50 rounded-xl space-y-4">
+                                    <p class="text-[11px] text-gray-500">Sesuaikan nama pertemuan di bawah ini (misalnya: topik praktikum, modul, atau UTS/UAS). Perubahan akan otomatis ter-sinkronisasi ke seluruh sistem.</p>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="custom-pertemuan-names-container">
+                                        <!-- Dinamis dirender via JS -->
+                                    </div>
+                                    <div class="flex justify-end pt-2">
+                                        <button type="button" onclick="saveCustomPertemuanNames()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2 px-5 rounded-lg shadow transition">
+                                            Simpan Perubahan Nama
+                                        </button>
+                                    </div>
+                                </div>
+                            </details>
+                        </div>
+
+                        <!-- Edit Password Admin -->
+                        <div class="border-t pt-4 mt-2">
+                            <details class="group text-sm">
+                                <summary class="font-semibold text-gray-700 cursor-pointer hover:text-emerald-600 flex items-center justify-between">
+                                    <span>Ganti Kata Sandi Panel Laboran</span>
+                                    <svg class="w-4 h-4 text-gray-500 group-open:rotate-180 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                                </summary>
+                                <div class="space-y-3 mt-3 p-3 bg-gray-50 rounded-lg">
+                                    <input type="password" id="new-admin-password" placeholder="Masukkan kata sandi baru" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-xs focus:outline-none">
+                                    <button onclick="changeAdminPassword()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2 px-4 rounded shadow">Ganti Kata Sandi</button>
+                                </div>
+                            </details>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB: REKAP SEMESTER -->
+            <section id="tab-rekap" class="tab-content hidden space-y-6">
+                <div class="bg-white p-6 rounded-xl border border-gray-100 shadow-sm space-y-4">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b pb-4">
+                        <div>
+                            <h2 class="text-lg font-bold text-gray-900 flex items-center gap-2">
+                                <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 12h3m-3-3h3m-9-6h3m-9-4h3m-9-4h3m-3 6H3m14 0h3m-3-4h3m-3-4h3M5 3a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V5a2 2 0 00-2-2H5z"></path></svg>
+                                Tabel Matriks Rekapitulasi Presensi Semester
+                            </h2>
+                            <p class="text-xs text-gray-500 mt-1">Status Kehadiran ideal terkapitulasi otomatis dari Pertemuan 1 s.d 16.</p>
+                        </div>
+                        
+                        <!-- Tombol Aksi Rekap -->
+                        <div class="flex gap-2">
+                            <button onclick="exportToCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2 px-4 rounded-lg shadow transition flex items-center gap-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                Ekspor Rekap (CSV)
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Legenda Status -->
+                    <div class="flex flex-wrap gap-4 text-xs font-medium text-gray-500 bg-gray-50 p-3 rounded-lg">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> H = Hadir</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span> I = Izin</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> S = Sakit</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span> A = Alpa</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-gray-200"></span> - = Kosong / Belum Absen</span>
+                    </div>
+
+                    <!-- Matriks Pembungkus Scrollable -->
+                    <div class="overflow-x-auto border border-gray-100 rounded-xl shadow-inner">
+                        <table class="w-full text-xs text-center border-collapse">
+                            <thead class="bg-gray-100 text-gray-600 font-bold border-b border-gray-200">
+                                <tr id="table-rekap-header-row">
+                                    <!-- Dinamis di-render via JS -->
+                                </tr>
+                            </thead>
+                            <tbody id="table-rekap-body" class="divide-y divide-gray-100">
+                                <!-- Diisi oleh JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB: KELOLA MAHASISWA -->
+            <section id="tab-mahasiswa" class="tab-content hidden grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- Form Input Baru -->
+                <div class="bg-white p-6 rounded-xl border border-gray-100 shadow-sm h-fit space-y-4 lg:col-span-1 flex flex-col justify-between">
+                    <div>
+                        <h2 class="text-lg font-bold text-gray-900 border-b pb-3 flex items-center gap-2 mb-4">
+                            <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
+                            Daftar Mahasiswa Baru
+                        </h2>
+
+                        <form id="form-add-mhs" class="space-y-4" onsubmit="saveMahasiswa(event)">
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Nama Lengkap</label>
+                                <input type="text" id="mhs-nama" required placeholder="Contoh: Andi Wijaya" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">NIM (Nomor Induk Mahasiswa)</label>
+                                <input type="text" id="mhs-nim" required placeholder="Contoh: 2101030045" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500">
+                            </div>
+                            
+                            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 px-4 rounded-lg shadow transition duration-200 flex items-center justify-center gap-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                                Tambahkan Mahasiswa
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Tombol Reset Semua Data -->
+                    <div class="border-t border-gray-100 pt-6 mt-6">
+                        <h3 class="text-xs font-bold text-red-600 uppercase tracking-wider mb-2">Pusat Reset Sistem</h3>
+                        <p class="text-[11px] text-gray-400 mb-3">Kosongkan semua database mahasiswa and data presensi lama di browser untuk memulai semester baru dengan data bersih.</p>
+                        <button onclick="resetAllData()" class="w-full bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold py-2.5 px-4 rounded-lg border border-red-200 transition duration-150 flex items-center justify-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                            Reset Semua Database &amp; Log
+                        </button>
+                    </div>
+                </div>
+
+                <!-- List Mahasiswa Terdaftar -->
+                <div class="bg-white p-6 rounded-xl border border-gray-100 shadow-sm lg:col-span-2 space-y-4">
+                    <div class="flex justify-between items-center border-b pb-3">
+                        <h2 class="text-lg font-bold text-gray-900 flex items-center gap-2">
+                            <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                            Database Mahasiswa Terdaftar
+                        </h2>
+                        <span class="text-xs text-gray-500 font-medium bg-gray-100 px-2.5 py-1 rounded-full" id="mhs-count">0 Terdaftar</span>
+                    </div>
+
+                    <!-- Cari -->
+                    <input type="text" id="search-mhs" placeholder="Cari mahasiswa berdasarkan nama/NIM..." oninput="renderMahasiswaList()" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500">
+
+                    <!-- Tabel Mahasiswa -->
+                    <div class="overflow-x-auto border border-gray-100 rounded-lg">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-gray-50 text-gray-500 uppercase text-xs border-b border-gray-100">
+                                <tr>
+                                    <th class="px-4 py-3">No</th>
+                                    <th class="px-4 py-3">Nama</th>
+                                    <th class="px-4 py-3">NIM</th>
+                                    <th class="px-4 py-3 text-center">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-mhs-body" class="divide-y divide-gray-100">
+                                <!-- Diisi oleh JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB: RIWAYAT LOG -->
+            <section id="tab-riwayat-log" class="tab-content hidden space-y-4 bg-white p-6 rounded-xl border border-gray-100 shadow-sm">
+                <div class="flex justify-between items-center border-b pb-3">
+                    <h2 class="text-lg font-bold text-gray-900 flex items-center gap-2">
+                        <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Riwayat Entri Log Masuk
+                    </h2>
+                    <span class="text-xs text-gray-500 font-medium bg-gray-100 px-2.5 py-1 rounded-full" id="log-count">0 Entri</span>
+                </div>
+
+                <!-- Filter -->
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <input type="text" id="search-log" placeholder="Cari berdasarkan nama/NIM..." oninput="renderLogPresensi()" class="flex-grow bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500">
+                    <select id="filter-pertemuan" onchange="renderLogPresensi()" class="bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500">
+                        <option value="all">Semua Pertemuan</option>
+                        <!-- Loop JS -->
+                    </select>
+                </div>
+
+                <!-- Container Tabel -->
+                <div class="overflow-x-auto border border-gray-100 rounded-lg">
+                    <table class="w-full text-sm text-left">
+                        <thead class="bg-gray-50 text-gray-500 uppercase text-xs border-b border-gray-100">
+                            <tr>
+                                <th class="px-4 py-3">Waktu Input</th>
+                                <th class="px-4 py-3">Mhs / NIM</th>
+                                <th class="px-4 py-3 text-center">Pertemuan</th>
+                                <th class="px-4 py-3 text-center">Status</th>
+                                <th class="px-4 py-3 text-center">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-log-body" class="divide-y divide-gray-100">
+                            <!-- Diisi oleh JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-gray-100 border-t border-gray-200 py-6 text-center text-xs text-gray-500 mt-12">
+        <div class="max-w-7xl mx-auto px-4 space-y-1">
+            <p>&copy; 2026 LabPulse Eco-Digital Hub. All Rights Reserved.</p>
+            <p>Sistem ini menyinkronkan data secara real-time ke Cloud.</p>
+        </div>
+    </footer>
+
+    <!-- SCRIPT UTAMA (Global Scope): Menangani State, Rendering UI, Offline Fallback & Aksi Elemen -->
+    <script>
+        // State Utama Default
+        window.mahasiswaList = [
+            { id: "1", nim: "230101001", nama: "Ananda Rizky" },
+            { id: "2", nim: "230101002", nama: "Budi Syahputra" },
+            { id: "3", nim: "230101003", nama: "Citra Kirana" },
+            { id: "4", nim: "230101004", nama: "Dedi Hermawan" },
+            { id: "5", nim: "230101005", nama: "Eka Wahyuni" }
+        ];
+        window.presensiList = [];
+        window.config = {
+            activePertemuan: 1,
+            isOpen: false,
+            sessionPin: "8899",
+            adminPassword: "admin123",
+            customServerUrl: "", // Variabel baru untuk kustomisasi server URL
+            pertemuanNames: {}
+        };
+
+        // Siapkan nama pertemuan 1-16 secara default
+        for (let i = 1; i <= 16; i++) {
+            window.config.pertemuanNames[i] = `Pertemuan ${i}`;
+        }
+
+        // Penanda peran aktif
+        window.currentRole = 'mahasiswa';
+
+        // Penanda status sinkronisasi cloud
+        window.isCloudActive = false;
+
+        // Fungsi Toast Notification Global
+        window.showToast = function(message) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            if (!toast || !toastMsg) return;
+            toastMsg.innerText = message;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+                toast.classList.remove('translate-y-0', 'opacity-100');
+            }, 3000);
+        };
+
+        // Fungsi Menyimpan Data secara Lokal (Fallback)
+        window.saveStudentsToCloud = async function() {
+            localStorage.setItem('labpulse_mhs', JSON.stringify(window.mahasiswaList));
+        };
+        window.saveAttendanceToCloud = async function() {
+            localStorage.setItem('labpulse_presensi', JSON.stringify(window.presensiList));
+        };
+        window.saveConfigToCloud = async function() {
+            localStorage.setItem('labpulse_config', JSON.stringify(window.config));
+        };
+
+        // Memaksa Sistem Berjalan secara Luring (Offline)
+        window.forceOfflineMode = function() {
+            const loader = document.getElementById('cloud-loader');
+            if (loader) loader.classList.add('hidden');
+            
+            const badge = document.getElementById('connection-status-badge');
+            if (badge) {
+                badge.innerText = "Offline (Lokal)";
+                badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-600 text-amber-200";
+            }
+
+            // Load data yang ada di LocalStorage jika ada
+            if (localStorage.getItem('labpulse_mhs')) {
+                window.mahasiswaList = JSON.parse(localStorage.getItem('labpulse_mhs'));
+            }
+            if (localStorage.getItem('labpulse_presensi')) {
+                window.presensiList = JSON.parse(localStorage.getItem('labpulse_presensi'));
+            }
+            if (localStorage.getItem('labpulse_config')) {
+                window.config = JSON.parse(localStorage.getItem('labpulse_config'));
+            }
+
+            window.isCloudActive = false;
+            window.renderAll();
+            window.applyConfigToUI();
+            window.renderMahasiswaPortal();
+            window.showToast("Beralih ke Mode Penyimpanan Lokal (Offline).");
+        };
+
+        // Fungsi Simpan Server URL Manual (Baru!)
+        window.saveServerUrl = function() {
+            const inputVal = document.getElementById('custom-server-url').value.trim();
+            if (inputVal && !inputVal.startsWith('http://') && !inputVal.startsWith('https://')) {
+                window.showToast("URL harus diawali dengan http:// atau https://");
+                return;
+            }
+            window.config.customServerUrl = inputVal;
+            window.saveConfigToCloud();
+            window.updateShareLinks();
+            window.showToast("Alamat Server IP Berhasil Disimpan!");
+        };
+
+        // Switch Tab Management (Khusus Laboran)
+        window.switchTab = function(tabName) {
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.add('hidden');
+                tab.classList.remove('block');
+            });
+
+            const targetTab = document.getElementById(`tab-${tabName}`);
+            if (targetTab) {
+                targetTab.classList.remove('hidden');
+                targetTab.classList.add('block');
+            }
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.className = "tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-50";
+            });
+
+            const activeBtn = document.getElementById(`btn-${tabName}`);
+            if (activeBtn) {
+                activeBtn.className = "tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-50 text-emerald-700 shadow-sm";
+            }
+
+            if (tabName === 'rekap') {
+                window.renderRekapHeader();
+                window.renderRekapSemester();
+            }
+        };
+
+        // Switcher Role Utama
+        window.setRole = function(role) {
+            window.currentRole = role;
+            const btnMhs = document.getElementById('btn-role-mhs');
+            const btnLab = document.getElementById('btn-role-lab');
+            const viewMhs = document.getElementById('view-mahasiswa');
+            const viewLab = document.getElementById('view-laboran');
+            const subnavLab = document.getElementById('subnav-laboran');
+
+            if (role === 'mahasiswa') {
+                if (btnMhs) btnMhs.className = "px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-200 bg-white text-emerald-950 shadow-sm";
+                if (btnLab) btnLab.className = "px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-200 text-emerald-100 hover:text-white";
+                if (viewMhs) viewMhs.classList.remove('hidden');
+                if (viewLab) viewLab.classList.add('hidden');
+                if (subnavLab) subnavLab.classList.add('hidden');
+                window.renderMahasiswaPortal();
+            } else {
+                if (btnLab) btnLab.className = "px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-200 bg-white text-emerald-950 shadow-sm";
+                if (btnMhs) btnMhs.className = "px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-200 text-emerald-100 hover:text-white";
+                if (viewMhs) viewMhs.classList.add('hidden');
+                if (viewLab) viewLab.classList.remove('hidden');
+                if (subnavLab) subnavLab.classList.remove('hidden');
+                window.switchTab('dashboard');
+                window.updateShareLinks();
+            }
+        };
+
+        window.tryAccessLaboran = function() {
+            const modal = document.getElementById('login-modal');
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+            const input = document.getElementById('admin-pass-input');
+            if (input) input.focus();
+        };
+
+        window.closeLoginModal = function() {
+            const modal = document.getElementById('login-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+            const input = document.getElementById('admin-pass-input');
+            if (input) input.value = '';
+        };
+
+        window.verifyAdminPassword = function() {
+            const passInput = document.getElementById('admin-pass-input').value;
+            if (passInput === window.config.adminPassword) {
+                window.closeLoginModal();
+                window.setRole('laboran');
+                window.showToast("Selamat datang kembali, Laboran!");
+            } else {
+                window.showToast("Kata Sandi Salah! Akses ditolak.");
+            }
+        };
+
+        window.changeAdminPassword = function() {
+            const newPass = document.getElementById('new-admin-password').value.trim();
+            if (newPass.length < 4) {
+                window.showToast("Kata sandi minimal berisi 4 karakter.");
+                return;
+            }
+            window.config.adminPassword = newPass;
+            window.saveConfigToCloud();
+            window.showToast("Kata sandi admin berhasil diperbarui!");
+            const input = document.getElementById('new-admin-password');
+            if (input) input.value = '';
+        };
+
+        // Sinkronisasi data ke tampilan kontrol sesi laboran
+        window.applyConfigToUI = function() {
+            const toggle = document.getElementById('session-toggle');
+            if (toggle) toggle.checked = window.config.isOpen;
+            
+            const select = document.getElementById('active-pertemuan-select');
+            if (select) select.value = window.config.activePertemuan;
+            
+            const pin = document.getElementById('active-pin-input');
+            if (pin) pin.value = window.config.sessionPin;
+
+            const customUrlInput = document.getElementById('custom-server-url');
+            if (customUrlInput) customUrlInput.value = window.config.customServerUrl || "";
+            
+            window.updateQuickStatusWidget();
+            window.renderCustomNamesInputs();
+            window.updateShareLinks();
+        };
+
+        // Update widget info sesi di pojok kanan atas dashboard
+        window.updateQuickStatusWidget = function() {
+            const widget = document.getElementById('quick-status-widget');
+            if (!widget) return;
+            const activeName = window.config.pertemuanNames[window.config.activePertemuan] || `Pertemuan ${window.config.activePertemuan}`;
+            if (window.config.isOpen) {
+                widget.innerHTML = `<span class="text-emerald-300 font-bold">🟢 Sesi ${activeName} Buka</span> | PIN: <span class="font-mono bg-white/20 px-1 py-0.5 rounded font-bold">${window.config.sessionPin || 'Tanpa PIN'}</span>`;
+            } else {
+                widget.innerHTML = `<span class="text-red-300 font-bold">🔴 Gerbang Sesi Tertutup</span>`;
+            }
+        };
+
+        // Mempopulasikan Pilihan Pertemuan 1 - 16 berdasarkan nama kustom
+        window.populatePertemuanDropdowns = function() {
+            const selectActive = document.getElementById('active-pertemuan-select');
+            const selectFilter = document.getElementById('filter-pertemuan');
+            
+            if (!selectActive || !selectFilter) return;
+            selectActive.innerHTML = '';
+            selectFilter.innerHTML = '<option value="all">Semua Pertemuan</option>';
+            for (let i = 1; i <= 16; i++) {
+                const name = window.config.pertemuanNames[i] || `Pertemuan ${i}`;
+                selectActive.innerHTML += `<option value="${i}">${name}</option>`;
+                selectFilter.innerHTML += `<option value="${i}">${name}</option>`;
+            }
+        };
+
+        // Render input pengisian kustom nama pertemuan di tab konfigurasi
+        window.renderCustomNamesInputs = function() {
+            const container = document.getElementById('custom-pertemuan-names-container');
+            if (!container) return;
+            container.innerHTML = '';
+            for (let i = 1; i <= 16; i++) {
+                const currentName = window.config.pertemuanNames[i] || `Pertemuan ${i}`;
+                container.innerHTML += `
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold text-emerald-700 w-8">P${i} :</span>
+                        <input type="text" id="input-pertemuan-${i}" value="${currentName}" class="flex-grow bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                    </div>
+                `;
+            }
+        };
+
+        // Menyimpan Kustomisasi Nama Pertemuan
+        window.saveCustomPertemuanNames = function() {
+            for (let i = 1; i <= 16; i++) {
+                const inputVal = document.getElementById(`input-pertemuan-${i}`).value.trim();
+                window.config.pertemuanNames[i] = inputVal || `Pertemuan ${i}`;
+            }
+            window.saveConfigToCloud();
+            window.populatePertemuanDropdowns();
+            window.renderAll();
+            window.applyConfigToUI();
+            window.showToast("Nama-nama pertemuan berhasil diperbarui!");
+        };
+
+        // Render Semua Komponen UI
+        window.renderAll = function() {
+            window.renderMahasiswaList();
+            window.renderLogPresensi();
+            window.renderRekapHeader();
+            window.renderRekapSemester();
+            window.updateStats();
+            window.updateShareLinks();
+        };
+
+        // Update Statistik Dashboard
+        window.updateStats = function() {
+            const statTotalMhs = document.getElementById('stat-total-mhs');
+            const statTotalPresensi = document.getElementById('stat-total-presensi');
+            const statAvgAttendance = document.getElementById('stat-avg-attendance');
+
+            if (statTotalMhs) statTotalMhs.innerText = window.mahasiswaList.length;
+            if (statTotalPresensi) statTotalPresensi.innerText = window.presensiList.length;
+
+            if (window.presensiList.length === 0) {
+                if (statAvgAttendance) statAvgAttendance.innerText = "0%";
+                return;
+            }
+
+            const totalHadir = window.presensiList.filter(p => p.status === 'H').length;
+            const avg = Math.round((totalHadir / window.presensiList.length) * 100);
+            if (statAvgAttendance) statAvgAttendance.innerText = `${avg}%`;
+        };
+
+        // ================= PORTAL MAHASISWA MANDIRI =================
+
+        window.renderMahasiswaPortal = function() {
+            const alertCard = document.getElementById('mhs-session-alert');
+            const formCard = document.getElementById('mhs-form-card');
+            const mhsDropdown = document.getElementById('mhs-select-self');
+
+            if (!mhsDropdown) return;
+
+            mhsDropdown.innerHTML = '<option value="">-- Cari & Pilih Nama Anda --</option>';
+            const sortedMhs = [...window.mahasiswaList].sort((a, b) => a.nama.localeCompare(b.nama));
+            sortedMhs.forEach(m => {
+                mhsDropdown.innerHTML += `<option value="${m.id}">${m.nama} (${m.nim})</option>`;
+            });
+
+            if (!window.config.isOpen) {
+                if (alertCard) {
+                    alertCard.className = "p-6 rounded-2xl shadow-sm text-center border bg-red-50 border-red-200 text-red-800";
+                    alertCard.innerHTML = `
+                        <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-3">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                        </div>
+                        <h3 class="text-lg font-bold">Akses Presensi Ditutup</h3>
+                        <p class="text-sm mt-1">Sesi belum dibuka atau sudah ditutup oleh Laboran. Silakan hubungi laboran yang bertugas jika Anda terlambat.</p>
+                    `;
+                }
+                if (formCard) formCard.classList.add('hidden');
+            } else {
+                const activeName = window.config.pertemuanNames[window.config.activePertemuan] || `Pertemuan ${window.config.activePertemuan}`;
+                if (alertCard) {
+                    alertCard.className = "p-6 rounded-2xl shadow-sm text-center border bg-emerald-50 border-emerald-200 text-emerald-800";
+                    alertCard.innerHTML = `
+                        <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-3 animate-pulse">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"></path></svg>
+                        </div>
+                        <h3 class="text-lg font-bold">Presensi Mandiri Dibuka</h3>
+                        <p class="text-sm mt-1">Sesi aktif: <strong class="underline">${activeName}</strong>. Silakan isi form di bawah.</p>
+                    `;
+                }
+                if (formCard) formCard.classList.remove('hidden');
+
+                const pinInput = document.getElementById('mhs-pin-input');
+                if (window.config.sessionPin) {
+                    const container = document.getElementById('mhs-pin-container');
+                    if (container) container.style.display = 'block';
+                    if (pinInput) pinInput.required = true;
+                } else {
+                    const container = document.getElementById('mhs-pin-container');
+                    if (container) container.style.display = 'none';
+                    if (pinInput) pinInput.required = false;
+                }
+            }
+        };
+
+        window.updateMhsStatusSelection = function(status) {
+            window.selectedMhsStatus = status;
+            ['H', 'I', 'S'].forEach(s => {
+                const label = document.getElementById(`mhs-label-status-${s}`);
+                if (label) label.className = "border rounded-xl p-3 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-50 transition border-gray-200";
+            });
+
+            const activeLabel = document.getElementById(`mhs-label-status-${status}`);
+            if (activeLabel) {
+                if (status === 'H') activeLabel.className = "border-2 border-emerald-600 bg-emerald-50 rounded-xl p-3 flex flex-col items-center justify-center cursor-pointer transition";
+                if (status === 'I') activeLabel.className = "border-2 border-blue-600 bg-blue-50 rounded-xl p-3 flex flex-col items-center justify-center cursor-pointer transition";
+                if (status === 'S') activeLabel.className = "border-2 border-amber-600 bg-amber-50 rounded-xl p-3 flex flex-col items-center justify-center cursor-pointer transition";
+            }
+        };
+        window.selectedMhsStatus = 'H';
+
+        window.submitPresensiMandiri = async function(e) {
+            e.preventDefault();
+            const mhsId = document.getElementById('mhs-select-self').value;
+            const inputPin = document.getElementById('mhs-pin-input').value.trim();
+
+            if (!mhsId) {
+                window.showToast("Pilih nama Anda terlebih dahulu!");
+                return;
+            }
+
+            if (window.config.sessionPin && inputPin !== window.config.sessionPin) {
+                window.showToast("PIN Sesi salah! Silakan tanyakan PIN yang benar ke Laboran.");
+                return;
+            }
+
+            const duplicateCheck = window.presensiList.find(p => p.mhsId === mhsId && p.pertemuan === window.config.activePertemuan);
+            if (duplicateCheck) {
+                window.showToast("Anda sudah mengisi presensi pada sesi pertemuan aktif saat ini!");
+                return;
+            }
+
+            const now = new Date();
+            const yyyy = now.getFullYear();
+            let mm = now.getMonth() + 1;
+            let dd = now.getDate();
+            let hh = now.getHours();
+            let min = now.getMinutes();
+
+            if (mm < 10) mm = '0' + mm;
+            if (dd < 10) dd = '0' + dd;
+            if (hh < 10) hh = '0' + hh;
+            if (min < 10) min = '0' + min;
+
+            const newPresensi = {
+                id: Date.now().toString(),
+                mhsId,
+                pertemuan: window.config.activePertemuan,
+                tanggal: `${yyyy}-${mm}-${dd}`,
+                jam: `${hh}:${min}`,
+                status: window.selectedMhsStatus
+            };
+
+            window.presensiList.push(newPresensi);
+            
+            // Simpan langsung ke cloud database atau lokal
+            await window.saveAttendanceToCloud();
+            
+            document.getElementById('mhs-select-self').value = "";
+            document.getElementById('mhs-pin-input').value = "";
+            window.updateMhsStatusSelection('H');
+
+            window.showToast("Presensi mandiri Anda berhasil dicatat!");
+        };
+
+        // ================= PANEL KONTROL KELOLA LABORAN =================
+
+        window.toggleSession = function() {
+            window.config.isOpen = document.getElementById('session-toggle').checked;
+            window.config.activePertemuan = parseInt(document.getElementById('active-pertemuan-select').value);
+            window.config.sessionPin = document.getElementById('active-pin-input').value.trim();
+            window.saveConfigToCloud();
+            window.updateQuickStatusWidget();
+            window.showToast(window.config.isOpen ? "Gerbang presensi mandiri sekarang DIBUKA!" : "Gerbang presensi mandiri sekarang DITUTUP.");
+        };
+
+        window.generateRandomPin = function() {
+            const random = Math.floor(1000 + Math.random() * 9000);
+            const input = document.getElementById('active-pin-input');
+            if (input) input.value = random;
+            if (window.config.isOpen) {
+                window.config.sessionPin = random.toString();
+                window.saveConfigToCloud();
+                window.updateQuickStatusWidget();
+            }
+            window.showToast("PIN Baru berhasil di-generate.");
+        };
+
+        window.saveMahasiswa = async function(e) {
+            e.preventDefault();
+            const nama = document.getElementById('mhs-nama').value.trim();
+            const nim = document.getElementById('mhs-nim').value.trim();
+
+            if (window.mahasiswaList.some(m => m.nim === nim)) {
+                window.showToast("Maaf, mahasiswa dengan NIM tersebut sudah terdaftar.");
+                return;
+            }
+
+            const newMhs = {
+                id: Date.now().toString(),
+                nim: nim,
+                nama: nama
+            };
+
+            window.mahasiswaList.push(newMhs);
+            await window.saveStudentsToCloud();
+            
+            document.getElementById('form-add-mhs').reset();
+            window.showToast("Mahasiswa baru berhasil ditambahkan!");
+        };
+
+        window.deleteMahasiswa = async function(id) {
+            if (confirm("Apakah Anda yakin ingin menghapus mahasiswa ini? Semua riwayat presensi mahasiswa ini juga akan terhapus.")) {
+                window.mahasiswaList = window.mahasiswaList.filter(m => m.id !== id);
+                window.presensiList = window.presensiList.filter(p => p.mhsId !== id);
+                await window.saveStudentsToCloud();
+                await window.saveAttendanceToCloud();
+                window.showToast("Data mahasiswa berhasil dihapus.");
+            }
+        };
+
+        window.renderMahasiswaList = function() {
+            const tbody = document.getElementById('table-mhs-body');
+            if (!tbody) return;
+            const searchVal = document.getElementById('search-mhs').value.toLowerCase();
+            tbody.innerHTML = '';
+
+            const filteredMhs = window.mahasiswaList.filter(m => 
+                m.nama.toLowerCase().includes(searchVal) || m.nim.toLowerCase().includes(searchVal)
+            );
+
+            const mhsCountBadge = document.getElementById('mhs-count');
+            if (mhsCountBadge) mhsCountBadge.innerText = `${filteredMhs.length} Terdaftar`;
+
+            if (filteredMhs.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-8 text-center text-gray-400">Tidak ada data mahasiswa ditemukan.</td></tr>`;
+                return;
+            }
+
+            filteredMhs.forEach((m, index) => {
+                tbody.innerHTML += `
+                    <tr class="hover:bg-gray-50 transition">
+                        <td class="px-4 py-3 text-gray-500 font-semibold">${index + 1}</td>
+                        <td class="px-4 py-3 font-semibold text-gray-900">${m.nama}</td>
+                        <td class="px-4 py-3 text-gray-600">${m.nim}</td>
+                        <td class="px-4 py-3 text-center">
+                            <button onclick="deleteMahasiswa('${m.id}')" class="text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 p-1.5 rounded-lg transition duration-150">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            });
+        };
+
+        window.deletePresensi = async function(id) {
+            if (confirm("Hapus entri log presensi terpilih?")) {
+                window.presensiList = window.presensiList.filter(p => p.id !== id);
+                await window.saveAttendanceToCloud();
+                window.showToast("Log presensi dihapus.");
+            }
+        };
+
+        window.renderLogPresensi = function() {
+            const tbody = document.getElementById('table-log-body');
+            if (!tbody) return;
+            const searchVal = document.getElementById('search-log').value.toLowerCase();
+            const filterPertemuan = document.getElementById('filter-pertemuan').value;
+            
+            tbody.innerHTML = '';
+
+            const filteredLogs = window.presensiList.filter(p => {
+                const mhs = window.mahasiswaList.find(m => m.id === p.mhsId);
+                if (!mhs) return false;
+
+                const matchText = mhs.nama.toLowerCase().includes(searchVal) || mhs.nim.toLowerCase().includes(searchVal);
+                const matchPertemuan = filterPertemuan === 'all' || p.pertemuan === parseInt(filterPertemuan);
+
+                return matchText && matchPertemuan;
+            });
+
+            const logCountBadge = document.getElementById('log-count');
+            if (logCountBadge) logCountBadge.innerText = `${filteredLogs.length} Entri`;
+
+            if (filteredLogs.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-8 text-center text-gray-400">Tidak ada riwayat log yang sesuai.</td></tr>`;
+                return;
+            }
+
+            filteredLogs.sort((a,b) => new Date(b.tanggal + 'T' + b.jam) - new Date(a.tanggal + 'T' + a.jam));
+
+            filteredLogs.forEach(log => {
+                const mhs = window.mahasiswaList.find(m => m.id === log.mhsId);
+                let statusBadge = "";
+                
+                if (log.status === 'H') statusBadge = `<span class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full text-xs font-bold">Hadir</span>`;
+                if (log.status === 'I') statusBadge = `<span class="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded-full text-xs font-bold">Izin</span>`;
+                if (log.status === 'S') statusBadge = `<span class="bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1 rounded-full text-xs font-bold">Sakit</span>`;
+                if (log.status === 'A') statusBadge = `<span class="bg-red-50 text-red-700 border border-red-200 px-2.5 py-1 rounded-full text-xs font-bold">Alpa</span>`;
+
+                const opt = { year: 'numeric', month: 'short', day: 'numeric' };
+                const formattedDate = new Date(log.tanggal).toLocaleDateString('id-ID', opt);
+
+                const pName = window.config.pertemuanNames[log.pertemuan] || `Pertemuan ${log.pertemuan}`;
+                const shortPName = pName.length > 20 ? pName.substring(0, 18) + '..' : pName;
+
+                tbody.innerHTML += `
+                    <tr class="hover:bg-gray-50 transition text-gray-700">
+                        <td class="px-4 py-3">
+                            <div class="font-medium">${formattedDate}</div>
+                            <div class="text-xs text-gray-400">${log.jam} WIB</div>
+                        </td>
+                        <td class="px-4 py-3">
+                            <div class="font-bold text-gray-900">${mhs ? mhs.nama : 'Mahasiswa Terhapus'}</div>
+                            <div class="text-xs text-gray-500">NIM: ${mhs ? mhs.nim : '-'}</div>
+                        </td>
+                        <td class="px-4 py-3 text-center font-bold text-gray-700 cursor-help" title="${pName}">
+                            ${shortPName}
+                        </td>
+                        <td class="px-4 py-3 text-center">${statusBadge}</td>
+                        <td class="px-4 py-3 text-center">
+                            <button onclick="deletePresensi('${log.id}')" class="text-red-500 hover:text-red-700 bg-red-50 p-1.5 rounded-md transition duration-150">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            });
+        };
+
+        // ================= REKAP SEMESTER MATRIKS =================
+
+        window.renderRekapHeader = function() {
+            const headerRow = document.getElementById('table-rekap-header-row');
+            if (!headerRow) return;
+            let html = `<th class="px-3 py-3 text-left min-w-[200px] bg-gray-100 sticky left-0 z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]">Mahasiswa / NIM</th>`;
+            
+            for (let i = 1; i <= 16; i++) {
+                const name = window.config.pertemuanNames[i] || `Pertemuan ${i}`;
+                const shortName = name.length > 8 ? name.substring(0, 6) + '..' : name;
+                html += `<th class="px-1 py-3 w-12 text-[10px] md:text-xs truncate cursor-help border-r border-gray-200" title="${name}">${shortName}</th>`;
+            }
+            
+            html += `
+                <th class="px-2 py-3 bg-emerald-50 text-emerald-800 font-bold">H</th>
+                <th class="px-2 py-3 bg-blue-50 text-blue-800 font-bold">I</th>
+                <th class="px-2 py-3 bg-amber-50 text-amber-800 font-bold">S</th>
+                <th class="px-2 py-3 bg-red-50 text-red-800 font-bold">A</th>
+                <th class="px-3 py-3 bg-gray-200 text-gray-800 font-extrabold min-w-[80px]">Persentase %</th>
+            `;
+            headerRow.innerHTML = html;
+        };
+
+        window.renderRekapSemester = function() {
+            const tbody = document.getElementById('table-rekap-body');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            if (window.mahasiswaList.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="22" class="px-4 py-12 text-center text-gray-400 text-sm">Belum ada mahasiswa terdaftar. Silakan tambahkan di tab Kelola Mahasiswa.</td></tr>`;
+                return;
+            }
+
+            const sortedMhs = [...window.mahasiswaList].sort((a, b) => a.nama.localeCompare(b.nama));
+
+            sortedMhs.forEach(mhs => {
+                const logs = window.presensiList.filter(p => p.mhsId === mhs.id);
+
+                let counts = { H: 0, I: 0, S: 0, A: 0 };
+                let pertemuanCells = "";
+
+                for (let i = 1; i <= 16; i++) {
+                    const logPertemuan = logs.find(p => p.pertemuan === i);
+                    if (logPertemuan) {
+                        const s = logPertemuan.status;
+                        counts[s]++;
+
+                        let cellBg = "";
+                        let textCol = "";
+                        if (s === 'H') { cellBg = "bg-emerald-50"; textCol = "text-emerald-700 font-extrabold"; }
+                        if (s === 'I') { cellBg = "bg-blue-50"; textCol = "text-blue-700 font-extrabold"; }
+                        if (s === 'S') { cellBg = "bg-amber-50"; textCol = "text-amber-700 font-extrabold"; }
+                        if (s === 'A') { cellBg = "bg-red-50"; textCol = "text-red-700 font-extrabold"; }
+
+                        pertemuanCells += `<td class="px-1 py-3 border-r border-gray-100 ${cellBg} ${textCol}">${s}</td>`;
+                    } else {
+                        pertemuanCells += `<td class="px-1 py-3 border-r border-gray-100 text-gray-300">-</td>`;
+                    }
+                }
+
+                const totalMhsLogs = counts.H + counts.I + counts.S + counts.A;
+                const rasioPersen = totalMhsLogs > 0 ? Math.round((counts.H / totalMhsLogs) * 100) : 0;
+
+                let rasioColor = "bg-gray-100 text-gray-800 font-bold";
+                if (rasioPersen >= 80) rasioColor = "bg-emerald-100 text-emerald-800 font-extrabold";
+                else if (rasioPersen >= 50) rasioColor = "bg-amber-100 text-amber-800 font-extrabold";
+                else if (totalMhsLogs > 0) rasioColor = "bg-red-100 text-red-800 font-extrabold";
+
+                tbody.innerHTML += `
+                    <tr class="hover:bg-gray-50/50 transition">
+                        <td class="px-3 py-3 text-left bg-white sticky left-0 z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)] border-r border-gray-100">
+                            <div class="font-bold text-gray-900 truncate max-w-[180px]">${mhs.nama}</div>
+                            <div class="text-[10px] text-gray-400">NIM: ${mhs.nim}</div>
+                        </td>
+                        ${pertemuanCells}
+                        <td class="px-2 py-3 bg-emerald-50/30 text-emerald-700 font-semibold border-r border-gray-100">${counts.H}</td>
+                        <td class="px-2 py-3 bg-blue-50/30 text-blue-700 font-semibold border-r border-gray-100">${counts.I}</td>
+                        <td class="px-2 py-3 bg-amber-50/30 text-amber-700 font-semibold border-r border-gray-100">${counts.S}</td>
+                        <td class="px-2 py-3 bg-red-50/30 text-red-700 font-semibold border-r border-gray-100">${counts.A}</td>
+                        <td class="px-3 py-3 ${rasioColor}">${rasioPersen}%</td>
+                    </tr>
+                `;
+            });
+        };
+
+        window.exportToCSV = function() {
+            if (window.mahasiswaList.length === 0) {
+                window.showToast("Tidak ada data untuk diekspor!");
+                return;
+            }
+
+            let csvContent = "data:text/csv;charset=utf-8,";
+            
+            let headers = "NIM,Nama Mahasiswa";
+            for (let i = 1; i <= 16; i++) {
+                const name = window.config.pertemuanNames[i] || `Pertemuan ${i}`;
+                headers += `,"${name.replace(/"/g, '""')}"`;
+            }
+            headers += ",Total Hadir (H),Total Izin (I),Total Sakit (S),Total Alpa (A),Persentase Kehadiran (%)\n";
+            
+            csvContent += headers;
+
+            const sortedMhs = [...window.mahasiswaList].sort((a, b) => a.nama.localeCompare(b.nama));
+            sortedMhs.forEach(mhs => {
+                const logs = window.presensiList.filter(p => p.mhsId === mhs.id);
+                let line = `"${mhs.nim}","${mhs.nama}"`;
+
+                let counts = { H: 0, I: 0, S: 0, A: 0 };
+                
+                for (let i = 1; i <= 16; i++) {
+                    const log = logs.find(p => p.pertemuan === i);
+                    if (log) {
+                        line += `,${log.status}`;
+                        counts[log.status]++;
+                    } else {
+                        line += `,-`;
+                    }
+                }
+
+                const totalLogs = counts.H + counts.I + counts.S + counts.A;
+                const rasio = totalLogs > 0 ? Math.round((counts.H / totalLogs) * 100) : 0;
+
+                line += `,${counts.H},${counts.I},${counts.S},${counts.A},${rasio}%\n`;
+                csvContent += line;
+            });
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `Rekap_Presensi_Semester_Lab_${new Date().getFullYear()}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.showToast("Berhasil mengunduh rekap CSV!");
+        };
+
+        window.resetAllData = async function() {
+            if (confirm("Apakah Anda yakin ingin menghapus seluruh database mahasiswa dan semua riwayat presensi yang tersimpan? Tindakan ini tidak bisa dibatalkan.")) {
+                window.mahasiswaList = [];
+                window.presensiList = [];
+                window.config.activePertemuan = 1;
+                window.config.isOpen = false;
+                window.config.sessionPin = "8899";
+                
+                window.config.pertemuanNames = {};
+                for (let i = 1; i <= 16; i++) {
+                    window.config.pertemuanNames[i] = `Pertemuan ${i}`;
+                }
+
+                await window.saveStudentsToCloud();
+                await window.saveAttendanceToCloud();
+                await window.saveConfigToCloud();
+
+                window.renderAll();
+                window.applyConfigToUI();
+                window.renderMahasiswaPortal();
+                window.showToast("Semua database dan log berhasil dikosongkan!");
+            }
+        };
+
+        // Deteksi Parameter URL Mandiri (?portal=mhs)
+        window.checkURLParams = function() {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('portal') === 'mhs') {
+                const switcher = document.getElementById('role-switcher-container');
+                if (switcher) switcher.style.display = 'none';
+                window.setRole('mahasiswa');
+            } else {
+                window.setRole('mahasiswa'); // Default awal
+            }
+        };
+
+        // Deteksi URL & Update Link/QR Code
+        window.updateShareLinks = function() {
+            // Gunakan custom URL jika ada, jika tidak, fallback ke URL window default
+            const currentUrl = window.config.customServerUrl || window.location.href.split('?')[0];
+            
+            // Format link portal mahasiswa
+            let studentPortalLink = currentUrl;
+            if (currentUrl.includes('?')) {
+                studentPortalLink += `&portal=mhs`;
+            } else {
+                studentPortalLink += `?portal=mhs`;
+            }
+            
+            const linkInput = document.getElementById('share-link-input');
+            if (linkInput) linkInput.value = studentPortalLink;
+
+            const shareSessionInfo = document.getElementById('share-session-info');
+            const shareStatusInfo = document.getElementById('share-status-info');
+            
+            if (shareSessionInfo && shareStatusInfo) {
+                const activeName = window.config.pertemuanNames[window.config.activePertemuan] || `Pertemuan ${window.config.activePertemuan}`;
+                shareSessionInfo.innerText = activeName;
+                shareStatusInfo.innerText = window.config.isOpen ? "DIBUKA" : "DITUTUP";
+            }
+
+            const qrContainer = document.getElementById('qr-container');
+            if (qrContainer) {
+                const encodedLink = encodeURIComponent(studentPortalLink);
+                qrContainer.innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodedLink}" alt="QR Code" class="mx-auto rounded-md shadow-sm" onerror="this.onerror=null; this.parentElement.innerHTML='<span class=\"text-xs text-gray-400\">Gunakan tautan di sebelah kiri jika QR gagal dimuat</span>'">`;
+            }
+        };
+
+        // Inisialisasi Lokal Awal
+        window.checkURLParams();
+        window.populatePertemuanDropdowns();
+        window.renderAll();
+
+        // Mode Offline Otomatis Cadangan jika Cloud macet lebih dari 1.5 detik
+        window.offlineFallbackTimer = setTimeout(() => {
+            if (!window.isCloudActive) {
+                console.warn("Waktu koneksi Cloud habis. Mengaktifkan Mode Offline lokal secara otomatis.");
+                window.forceOfflineMode();
+            }
+        }, 1500);
+    </script>
+
+    <!-- SCRIPT CLOUD (ES Module): Sinkronisasi dengan Database Firestore jika didukung -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        let db, auth, appId;
+        let isCloudSupported = false;
+
+        try {
+            appId = typeof __app_id !== 'undefined' ? __app_id : 'labpulse-attendance-default';
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+                isCloudSupported = true;
+            }
+        } catch (e) {
+            console.warn("Firebase gagal dimuat di lingkungan ini. Berjalan di Mode Offline.", e);
+        }
+
+        // Definisikan Path Dokumen Firestore (6 segmen genap sesuai RULE 1)
+        let studentsDocRef, attendanceDocRef, sessionConfigDocRef;
+        if (isCloudSupported) {
+            studentsDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'students', 'students_list');
+            attendanceDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'attendance', 'attendance_logs');
+            sessionConfigDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'session_config');
+        }
+
+        // Jalankan Autentikasi dan Langganan Snapshot Cloud
+        const initCloudSync = async () => {
+            if (!isCloudSupported) return;
+
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        // Batalkan timer offline karena cloud berhasil terhubung
+                        clearTimeout(window.offlineFallbackTimer);
+                        window.isCloudActive = true;
+
+                        // Sembunyikan Loading Screen
+                        const loader = document.getElementById('cloud-loader');
+                        if (loader) loader.classList.add('hidden');
+                        
+                        const badge = document.getElementById('connection-status-badge');
+                        if (badge) {
+                            badge.innerText = "Terhubung Cloud";
+                            badge.className = "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-800 text-emerald-200";
+                        }
+
+                        // Daftarkan ulang fungsi save agar menulis ke Cloud
+                        window.saveStudentsToCloud = async function() {
+                            await setDoc(studentsDocRef, { list: window.mahasiswaList });
+                        };
+                        window.saveAttendanceToCloud = async function() {
+                            await setDoc(attendanceDocRef, { list: window.presensiList });
+                        };
+                        window.saveConfigToCloud = async function() {
+                            await setDoc(sessionConfigDocRef, window.config);
+                        };
+
+                        // Nyalakan listener real-time cloud
+                        setupRealtimeCloudListeners();
+                    }
+                });
+            } catch (error) {
+                console.error("Gagal terhubung ke Cloud: ", error);
+                window.forceOfflineMode();
+            }
+        };
+
+        function setupRealtimeCloudListeners() {
+            // 1. Sinkronisasi Data Mahasiswa
+            onSnapshot(studentsDocRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    window.mahasiswaList = docSnap.data().list || [];
+                } else {
+                    window.saveStudentsToCloud();
+                }
+                window.renderAll();
+                window.renderMahasiswaPortal();
+            }, (err) => console.error("Error mahasiswaList:", err));
+
+            // 2. Sinkronisasi Log Presensi
+            onSnapshot(attendanceDocRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    window.presensiList = docSnap.data().list || [];
+                } else {
+                    window.saveAttendanceToCloud();
+                }
+                window.renderAll();
+            }, (err) => console.error("Error presensiList:", err));
+
+            // 3. Sinkronisasi Konfigurasi Sesi
+            onSnapshot(sessionConfigDocRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    window.config = { ...window.config, ...docSnap.data() };
+                } else {
+                    window.saveConfigToCloud();
+                }
+                window.populatePertemuanDropdowns();
+                window.applyConfigToUI();
+                window.renderMahasiswaPortal();
+            }, (err) => console.error("Error config:", err));
+        }
+
+        // Mulai Sinkronisasi Cloud
+        initCloudSync();
+    </script>
+</body>
+</html>
